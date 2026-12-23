@@ -37,7 +37,7 @@ let
     }
     {
       pkg = pkgs.neovim;
-      file = "nvim.desktop";
+      file = "org.neovim.nvim.desktop";
     }
     {
       pkg = pkgs.file-roller;
@@ -72,7 +72,7 @@ let
     {
       files = [
         "org.gnome.TextEditor.desktop"
-        "nvim.desktop"
+        "org.neovim.nvim.desktop"
       ];
       types = [
         "text/markdown"
