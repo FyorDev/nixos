@@ -65,6 +65,14 @@
         gnome-network-displays = prev.gnome-network-displays.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../pkgs/gnome-network-displays-cast.patch ];
         });
+        # TODO: nixpkgs still pins the old hash
+        pureref = prev.pureref.override {
+          runCommand =
+            name: env:
+            final.runCommand name (
+              env // { outputHash = "sha256-KV/QougrdvdPloulhzmkchPtMPOvkuiwvob3vQDX/4Y="; }
+            );
+        };
         term = final.callPackage ../pkgs/term.nix {
           src = inputs.term;
           craneLib = (inputs.crane.mkLib final).overrideToolchain (
