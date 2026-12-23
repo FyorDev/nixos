@@ -363,6 +363,7 @@ let
       rename = {
         "vesktop.desktop" = "Discord";
         "com.rtosta.zapzap.desktop" = "WhatsApp";
+        "org.prismlauncher.PrismLauncher.desktop" = "Minecraft";
       };
     in
     pkgs.runCommand "desktop-entries" { } ''
