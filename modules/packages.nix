@@ -311,6 +311,12 @@ let
       ];
     }
     {
+      # filled at runtime by the steam-games user service
+      name = "Steam";
+      icon = "f1b6";
+      packages = [ ];
+    }
+    {
       name = "Hack";
       icon = "f0825";
       packages = [
@@ -403,6 +409,7 @@ let
 
   app-menu = pkgs.callPackage ../pkgs/app-menu.nix {
     inherit desktopEntries;
+    extraDesktopFiles = ''"$HOME"/.local/share/applications/steam-game-*.desktop'';
     categoryOrder = map (c: { inherit (c) name icon; }) categories;
   };
 in

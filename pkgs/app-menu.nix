@@ -9,34 +9,38 @@
   alacritty,
   coreutils,
   desktopEntries,
+  # shell glob of .desktop files read when the menu opens, e.g. games installed after the build
+  extraDesktopFiles ? null,
   categoryOrder,
 }:
 
 let
-  # category, name, icon, terminal, command: one app per line, tab separated
+  # one .desktop file in, one line out: category, name, icon, terminal, command (tab separated)
+  parseDesktop = builtins.toFile "app-menu-parse.awk" ''
+    /^\[/ { main = ($0 == "[Desktop Entry]"); next }
+    !main { next }
+    $1 == "Name" && !name { name = substr($0, 6) }
+    $1 == "Icon" && !icon { icon = substr($0, 6) }
+    $1 == "Exec" && !exec { exec = substr($0, 6) }
+    $1 == "Keywords" && !keywords { keywords = substr($0, 10) }
+    $1 == "Terminal" && $2 == "true" { term = "true" }
+    ($1 == "NoDisplay" || $1 == "Hidden") && $2 == "true" { hidden = 1 }
+    $1 == "Type" && $2 != "Application" { hidden = 1 }
+    END {
+      if (name && exec && !hidden) {
+        split(keywords, k, ";")
+        category = k[1] == "" ? "Other" : k[1]
+        gsub(/ *%[fFuUdDnNickvm]/, "", exec)
+        printf "%s\t%s\t%s\t%s\t%s\n", category, name, icon, term, exec
+      }
+    }
+  '';
+
   entries = runCommand "app-menu-entries" { nativeBuildInputs = [ gawk ]; } ''
     touch unsorted
     for f in ${desktopEntries}/share/applications/*.desktop; do
       [ -e "$f" ] || continue
-      awk -F= '
-        /^\[/ { main = ($0 == "[Desktop Entry]"); next }
-        !main { next }
-        $1 == "Name" && !name { name = substr($0, 6) }
-        $1 == "Icon" && !icon { icon = substr($0, 6) }
-        $1 == "Exec" && !exec { exec = substr($0, 6) }
-        $1 == "Keywords" && !keywords { keywords = substr($0, 10) }
-        $1 == "Terminal" && $2 == "true" { term = "true" }
-        ($1 == "NoDisplay" || $1 == "Hidden") && $2 == "true" { hidden = 1 }
-        $1 == "Type" && $2 != "Application" { hidden = 1 }
-        END {
-          if (name && exec && !hidden) {
-            split(keywords, k, ";")
-            category = k[1] == "" ? "Other" : k[1]
-            gsub(/ *%[fFuUdDnNickvm]/, "", exec)
-            printf "%s\t%s\t%s\t%s\t%s\n", category, name, icon, term, exec
-          }
-        }
-      ' "$f" >> unsorted
+      awk -F= -f ${parseDesktop} "$f" >> unsorted
     done
     sort -f -u -t "$(printf '\t')" -k1,1 -k2,2 unsorted > $out
   '';
@@ -65,12 +69,21 @@ writeShellApplication {
     coreutils
   ];
   text = ''
-    entries=${entries}
     categoryList=${categoryList}
 
+    entries=$(mktemp)
     # --config replaces the config file, so the bindings go on a copy of it
     menuConfig=$(mktemp)
-    trap 'rm -f "$menuConfig"' EXIT
+    trap 'rm -f "$entries" "$menuConfig"' EXIT
+    {
+      cat ${entries}
+      ${lib.optionalString (extraDesktopFiles != null) ''
+        for f in ${extraDesktopFiles}; do
+          [ -e "$f" ] || continue
+          awk -F= -f ${parseDesktop} "$f"
+        done
+      ''}
+    } | sort -f -u -t $'\t' -k1,1 -k2,2 > "$entries"
     cat "''${XDG_CONFIG_HOME:-$HOME/.config}/fuzzel/fuzzel.ini" > "$menuConfig" 2>/dev/null || true
     cat ${keyBindings} >> "$menuConfig"
 

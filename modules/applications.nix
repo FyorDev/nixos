@@ -11,6 +11,52 @@ let
   # gitignored, optional
   kritaTemplate = lib.findFirst builtins.pathExists null [ ../kritadefault.kra ];
 
+  steamGames = pkgs.writeShellApplication {
+    name = "steam-games";
+    runtimeInputs = with pkgs; [
+      coreutils
+      findutils
+      gnused
+      imagemagick
+    ];
+    text = ''
+      steam="$HOME/.local/share/Steam"
+      out="$HOME/.local/share/applications"
+      icons="$HOME/.local/share/steam-games"
+      tmp=$(mktemp -d)
+      trap 'rm -rf "$tmp"' EXIT
+
+      field() { sed -n "s/^[[:space:]]*\"$1\"[[:space:]]*\"\(.*\)\"[[:space:]]*$/\1/p" "$2" | head -1; }
+
+      for manifest in "$steam"/steamapps/appmanifest_*.acf; do
+        [ -e "$manifest" ] || continue
+        id=$(field appid "$manifest")
+        name=$(field name "$manifest")
+        flags=$(field StateFlags "$manifest")
+        # bit 4 is "fully installed", unset while a first download is still running
+        [ -n "$id" ] && [ $(( ''${flags:-0} & 4 )) -ne 0 ] || continue
+        case "$name" in
+          Proton* | "Steam Linux Runtime"* | "Steamworks Common Redistributables") continue ;;
+        esac
+
+        # Steam caches icons as JPEG, fuzzel only draws PNG and SVG
+        icon=steam
+        jpg=$(find "$steam/appcache/librarycache/$id" -maxdepth 1 -regex '.*/[0-9a-f]\{40\}\.jpg' 2>/dev/null | head -1)
+        if [ -n "$jpg" ]; then
+          mkdir -p "$icons"
+          [ "$icons/$id.png" -nt "$jpg" ] || magick "$jpg" "$icons/$id.png"
+          icon="$icons/$id.png"
+        fi
+        printf '[Desktop Entry]\nType=Application\nName=%s\nExec=steam steam://rungameid/%s\nIcon=%s\nCategories=Game;\nKeywords=Steam;Game;\n' \
+          "$name" "$id" "$icon" > "$tmp/steam-game-$id.desktop"
+      done
+
+      mkdir -p "$out"
+      rm -f "$out"/steam-game-*.desktop
+      cp "$tmp"/*.desktop "$out"/ 2>/dev/null || true
+    '';
+  };
+
   vscodeSettings = pkgs.writeText "vscode-settings.json" (
     builtins.toJSON (
       catppuccinVscodeSettings
@@ -292,16 +338,33 @@ in
           "krita/templates/mine/.source/default.kra".source = kritaTemplate;
         };
 
-        # not started at login, the bar button toggles it
-        systemd.user.services.lan-mouse = {
-          Unit = {
-            Description = "Lan Mouse";
-            PartOf = [ "graphical-session.target" ];
-            After = [ "graphical-session.target" ];
+        systemd.user = {
+          # not started at login, the bar button toggles it
+          services.lan-mouse = {
+            Unit = {
+              Description = "Lan Mouse";
+              PartOf = [ "graphical-session.target" ];
+              After = [ "graphical-session.target" ];
+            };
+            Service = {
+              ExecStart = "${lib.getExe wl-uinput-proxy} ${lib.getExe pkgs.lan-mouse} daemon";
+              Restart = "on-failure";
+            };
           };
-          Service = {
-            ExecStart = "${lib.getExe wl-uinput-proxy} ${lib.getExe pkgs.lan-mouse} daemon";
-            Restart = "on-failure";
+
+          # launcher entries for installed Steam games, rewritten whenever the library changes
+          services.steam-games = {
+            Unit.Description = "Launcher entries for installed Steam games";
+            Service = {
+              Type = "oneshot";
+              ExecStart = lib.getExe steamGames;
+            };
+            Install.WantedBy = [ "default.target" ];
+          };
+          paths.steam-games = {
+            Unit.Description = "Watch the Steam library for installs and uninstalls";
+            Path.PathChanged = "%h/.local/share/Steam/steamapps";
+            Install.WantedBy = [ "default.target" ];
           };
         };
       };
