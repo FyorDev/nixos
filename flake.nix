@@ -104,11 +104,6 @@
                   default = null;
                   description = "Monitor that is focused at login and holds the chat workspace";
                 };
-                displayScale = mkOption {
-                  type = types.number;
-                  default = 1;
-                  description = "Display scale for the greeter";
-                };
                 recordingDevice = mkOption {
                   type = types.nullOr types.str;
                   default = null;

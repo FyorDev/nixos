@@ -52,11 +52,33 @@ let
     cp ${../config/quickshell/greeter/shell.qml} $out/greeter/shell.qml
   '';
 
+  niri = lib.getExe config.programs.niri.package;
+  monitorKdl = "/run/greeter-monitor.kdl";
+
   greeter = pkgs.writeShellScript "login-greeter" ''
-    state=''${XDG_RUNTIME_DIR:-/tmp/greeter}/quickshell
+    state=$XDG_RUNTIME_DIR/quickshell
     export XDG_CACHE_HOME=$state XDG_STATE_HOME=$state XDG_DATA_HOME=$state
-    export QT_QPA_PLATFORM=wayland QT_SCALE_FACTOR=${toString config.displayScale}
-    exec ${lib.getExe pkgs.quickshell} -p ${shells}/greeter
+    export QT_QPA_PLATFORM=wayland
+    ${lib.optionalString (
+      config.mainOutput != null
+    ) "${niri} msg action focus-monitor ${config.mainOutput}"}
+    ${lib.getExe pkgs.quickshell} -p ${shells}/greeter
+    ${niri} msg action quit --skip-confirmation
+  '';
+
+  greeterNiri = pkgs.writeText "greeter-niri.kdl" ''
+    include optional=true "${monitorKdl}"
+
+    hotkey-overlay {
+        skip-at-startup
+    }
+    input {
+        disable-power-key-handling
+    }
+    xwayland-satellite {
+        off
+    }
+    spawn-at-startup "${greeter}"
   '';
 in
 {
@@ -67,10 +89,23 @@ in
   services.greetd = {
     enable = true;
     settings.default_session = {
-      command = "${pkgs.dbus}/bin/dbus-run-session ${lib.getExe pkgs.cage} -s -d -- ${greeter}";
+      command = "${pkgs.systemd}/bin/systemd-cat -t greeter ${pkgs.dbus}/bin/dbus-run-session ${niri} -c ${greeterNiri}";
       user = "greeter";
     };
   };
+
+  # Copy the home monitor layout to the login screen
+  systemd.services.greetd.preStart = ''
+    rm -f ${monitorKdl}
+    if ${pkgs.util-linux}/bin/runuser -u ${user} -- cat ${
+      config.home-manager.users.${user}.xdg.configHome
+    }/niri/monitor.kdl > ${monitorKdl}; then
+      chmod 644 ${monitorKdl}
+      ${niri} validate -c ${greeterNiri} || rm -f ${monitorKdl}
+    else
+      rm -f ${monitorKdl}
+    fi
+  '';
 
   systemd.services.login-weather = {
     wantedBy = [ "multi-user.target" ];

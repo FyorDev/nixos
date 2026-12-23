@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Services.Greetd
+import Quickshell.Wayland
 
 ShellRoot {
     id: shell
@@ -10,12 +11,14 @@ ShellRoot {
     property bool failed: false
     property bool busy: false
 
+    signal cleared
+
     function fail(text) {
         shell.failed = true;
         shell.busy = false;
         shell.message = text;
         shell.password = "";
-        screen.clear();
+        shell.cleared();
     }
 
     Connections {
@@ -46,22 +49,33 @@ ShellRoot {
         }
     }
 
-    FloatingWindow {
-        color: Settings.base
+    WlSessionLock {
+        locked: true
 
-        LoginScreen {
-            id: screen
-            anchors.fill: parent
-            message: shell.message
-            failed: shell.failed
-            busy: shell.busy
-            users: Settings.users
-            onSubmitted: password => {
-                shell.password = password;
-                shell.failed = false;
-                shell.busy = true;
-                shell.message = "Checking";
-                Greetd.createSession(screen.user);
+        WlSessionLockSurface {
+            color: Settings.base
+
+            LoginScreen {
+                id: screen
+                anchors.fill: parent
+                message: shell.message
+                failed: shell.failed
+                busy: shell.busy
+                users: Settings.users
+                onSubmitted: password => {
+                    shell.password = password;
+                    shell.failed = false;
+                    shell.busy = true;
+                    shell.message = "Checking";
+                    Greetd.createSession(screen.user);
+                }
+
+                Connections {
+                    target: shell
+                    function onCleared() {
+                        screen.clear();
+                    }
+                }
             }
         }
     }
