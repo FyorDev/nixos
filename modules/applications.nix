@@ -133,11 +133,12 @@ in
             lib.hm.dag.entryAfter [ "writeBoundary" ] ''
               kritarc="$HOME/.config/kritarc"
               run touch "$kritarc"
+              template="$HOME/.local/share/krita/templates/mine/.source/default.kra"
               run sed -i '/^AlwaysUseTemplate=/d' "$kritarc"
               if grep -qx '\[TemplateChooserDialog\]' "$kritarc"; then
-                run sed -i '/^\[TemplateChooserDialog\]$/a AlwaysUseTemplate=${kritaTemplate}' "$kritarc"
+                run sed -i "/^\[TemplateChooserDialog\]\$/a AlwaysUseTemplate=$template" "$kritarc"
               else
-                run printf '\n[TemplateChooserDialog]\nAlwaysUseTemplate=%s\n' ${kritaTemplate} >> "$kritarc"
+                run printf '\n[TemplateChooserDialog]\nAlwaysUseTemplate=%s\n' "$template" >> "$kritarc"
               fi
             ''
           );
@@ -272,7 +273,24 @@ in
         });
 
         # brush presets tagged 0MINE, with the brush tips they use
-        xdg.dataFile."krita/bundles/0MINE.bundle".source = ../config/krita/0MINE.bundle;
+        xdg.dataFile = {
+          "krita/bundles/0MINE.bundle".source = ../config/krita/0MINE.bundle;
+        }
+        # Krita only offers templates that have a .desktop entry in a template group
+        // lib.optionalAttrs (kritaTemplate != null) {
+          "krita/templates/mine/.directory".text = ''
+            [Desktop Entry]
+            Name=Mine
+          '';
+          "krita/templates/mine/default.desktop".text = ''
+            [Desktop Entry]
+            Type=Link
+            Name=Default canvas
+            Icon=template_texture
+            URL[$e]=.source/default.kra
+          '';
+          "krita/templates/mine/.source/default.kra".source = kritaTemplate;
+        };
 
         # not started at login, the bar button toggles it
         systemd.user.services.lan-mouse = {
