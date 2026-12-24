@@ -279,6 +279,8 @@
 
   zramSwap.enable = true; # compressed swap in RAM
 
+  documentation.nixos.enable = false;
+
   hardware = {
     bluetooth.enable = true;
     keyboard.qmk.enable = true; # udev rules for flashing qmk keyboards
