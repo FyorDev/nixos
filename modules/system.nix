@@ -156,7 +156,6 @@
         support32Bit = true; # wine
       };
       pulse.enable = true;
-      jack.enable = true; # DAWs
       # The bridge exposes PipeWire-System and PipeWire-RT-Event as ALSA seq
       # ports that Wine lists as MIDI inputs but can't open, which makes FL
       # Studio report "failed to open device" on startup. Hardware MIDI is
@@ -286,7 +285,7 @@
     keyboard.qmk.enable = true; # udev rules for flashing qmk keyboards
     uinput.enable = true; # virtual input devices for tabletdriver
     ddj-flx10.enable = true; # Mixxx fork, udev rules, settings/unlock on plug-in
-    # give Mixxx controller mappings absolute path
+    # give Mixxx controller mappings absolute path, and PipeWire's libjack like pw-jack
     ddj-flx10.package =
       let
         mixxx = inputs.mixxx-flx10.packages.${pkgs.stdenv.hostPlatform.system}.mixxx-flx10;
@@ -297,7 +296,8 @@
         nativeBuildInputs = [ pkgs.makeWrapper ];
         postBuild = ''
           wrapProgram $out/bin/mixxx \
-            --add-flags "--resource-path /run/current-system/sw/share/mixxx/"
+            --add-flags "--resource-path /run/current-system/sw/share/mixxx/" \
+            --prefix LD_LIBRARY_PATH : ${pkgs.pipewire.jack}/lib
         '';
       };
   };

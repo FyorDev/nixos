@@ -28,6 +28,21 @@ let
     credentials = config.age.secrets.fmod.path;
   };
 
+  # JACK clients load PipeWire libjack without JACK server
+  withPipewireJack =
+    pkg:
+    pkgs.symlinkJoin {
+      name = "${pkg.name}-pipewire-jack";
+      paths = [ pkg ];
+      nativeBuildInputs = [ pkgs.makeWrapper ];
+      postBuild = ''
+        for f in $out/bin/*; do
+          wrapProgram "$f" --prefix LD_LIBRARY_PATH : ${pkgs.pipewire.jack}/lib
+        done
+      '';
+      inherit (pkg) meta;
+    };
+
   # stock firefox, no marionette
   firefox-plain = pkgs.symlinkJoin {
     name = "firefox-plain";
@@ -253,7 +268,7 @@ let
       name = "Audio";
       icon = "f001";
       packages = [
-        vcv-rack
+        (withPipewireJack vcv-rack)
         fl-studio # windows version under wine
         config.hardware.ddj-flx10.package # Mixxx with DDJ-FLX10 support
         inputs.modularsynth.packages.${pkgs.stdenv.hostPlatform.system}.default # my modular synth
