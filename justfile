@@ -23,12 +23,17 @@ sync:
 update *inputs:
     nix flake update --flake path:. {{ inputs }}
 
-# Remove old generations and unused store paths, and cargo builds unused for two weeks
+# Remove old generations and unused store paths, and unused cargo builds
 clean:
     nh clean all --keep 5 --keep-since 14d
     rm -f result
     find ~/.cache/cargo/target -type f -atime +14 -delete
     find ~/.cache/cargo/target -mindepth 1 -type d -empty -delete
+
+# Remove all except current generation, and unused store paths
+cleanall:
+    nh clean all --keep 1
+    rm -f result
 
 # Evaluate, don't build
 check:
